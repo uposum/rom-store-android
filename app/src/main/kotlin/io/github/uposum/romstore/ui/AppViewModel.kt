@@ -455,6 +455,31 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun closeBrowser() { _browser.value = null }
 
+    /** Browse a site in the in-app browser (for a site that blocks the app but serves a real browser). */
+    fun browseSite(site: io.github.uposum.romstore.core.sources.SourceDefs.BrowseSite) {
+        _browser.value = BrowserRequest(site.label, site.system, site.id, null, site.homepage, browse = true)
+    }
+
+    /** The in-app browser reached a file host the app can finish (DataDock): resolve its name and download it. */
+    fun browserResolve(request: BrowserRequest, url: String) {
+        viewModelScope.launch {
+            val rawName = runCatching { store.hostFileName(url) }.getOrNull()
+            val title = io.github.uposum.romstore.core.model.TitleClean.display(
+                (rawName ?: request.title).replace(Regex("""(?i)\b(rom|nsp|xci|switch)\b"""), " "),
+            ).ifEmpty { request.title.ifEmpty { "Game" } }
+            val ext = if (rawName?.contains("xci", ignoreCase = true) == true) ".xci" else ".nsp"
+            val filename = io.github.uposum.romstore.core.net.Html.safeFilename(rawName ?: title, "game").let {
+                if (Regex("""(?i)\.(nsp|xci|nsz|xcz|zip|rar|7z)$""").containsMatchIn(it)) it else it + ext
+            }
+            when (val r = store.startBrowserDownload(title, request.system, request.source, request.cover, url, url, filename, 0L, emptyMap(), resolveLate = true)) {
+                is StartResult.Started -> { messages.tryEmit("Downloading $title"); appRef.startDownloadService() }
+                is StartResult.Failed -> messages.tryEmit(r.error)
+            }
+            // A browse session stays open so more games can be grabbed; a game-page hand-off closes.
+            if (!request.browse) _browser.value = null
+        }
+    }
+
     /** The browser started a download: save it like any other, with the browser's cookies. */
     fun browserFile(request: BrowserRequest, file: BrowserFile) {
         // The name in the link's path ("…/Game (USA).zip?e=…&s=…"), else what the browser guessed.

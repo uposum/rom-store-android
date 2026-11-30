@@ -194,10 +194,35 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sourcesPane(vm: AppVi
         )
     }
     item { ImportSourcesCard(vm) }
+    item { BrowseSitesCard(vm) }
     item { SpeedTestCard(vm) }
     item {
         val sources by vm.sources.collectAsStateWithLifecycle()
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { sources.forEach { SourceCard(vm, it) } }
+    }
+}
+
+/** Sites that block the app but serve a browser: opened in the in-app browser, where downloads are taken over. */
+@Composable
+private fun BrowseSitesCard(vm: AppViewModel) {
+    Card {
+        Text("Browse in the app", style = T.h3)
+        Text(
+            "These sites answer only a real browser. Open one here, find a game and tap its download — ROM Store saves the file into the right folder.",
+            style = T.body2,
+        )
+        Spacer(Modifier.height(10.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            io.github.uposum.romstore.core.sources.SourceDefs.BROWSE_SITES.forEach { site ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(site.label, style = T.h3)
+                        Text(site.homepage.substringAfter("://"), style = T.small, color = C.text2)
+                    }
+                    Btn("Browse", { vm.browseSite(site) }, kind = ButtonKind.Primary, icon = Icons.Rounded.Language)
+                }
+            }
+        }
     }
 }
 

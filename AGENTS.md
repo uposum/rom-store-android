@@ -196,4 +196,16 @@ the application id: installed copies could not update.
 - **Bulk import** (Settings → Sources → "Add several at once"):
   `SourceDefs.parseAddresses` matches pasted addresses to readers by host
   (with or without www., subdomains) and names the ones without a reader.
+- **Browse-only sites** (`SourceDefs.BROWSE_SITES`, Settings → Sources → "Browse
+  in the app"): a site that blocks the app's own requests but serves a real
+  browser (switchsrom: HTTP 429 to the app). `BrowserRequest.browse` opens it
+  in the in-app WebView; when the user reaches a file host the app can finish
+  (`StoreService.browserCanFinish` → `FileHosts.resolvesLate`, e.g. DataDock),
+  the app resolves and downloads it into the right folder (filename from
+  `FileHosts.fileName`). DataDock is a `FileHosts` host (a token step, then the
+  file; no captcha). The browser never defeats a site's checks or ads: a page's
+  ad pop-ups are dropped (only real file-host pages open), and the user clicks
+  through any ad-unlock redirects themselves. Nov 2026: switchsrom put its main
+  "Download ROM" button behind an ad-unlock redirect (`unlock-*.space`), so the
+  file now sits behind the site's own ads.
 

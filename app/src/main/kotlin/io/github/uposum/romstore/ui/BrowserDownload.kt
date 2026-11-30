@@ -8,6 +8,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import io.github.uposum.romstore.RomStoreApp
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -55,6 +56,8 @@ data class BrowserRequest(
     val replacesJob: String? = null,
     /** The game page ([AppViewModel.gameKey]) the download belongs to, if any. */
     val gameKey: String? = null,
+    /** A free browsing session of a site, not one game's download page. */
+    val browse: Boolean = false,
 )
 
 private val GAME_FILE = Regex(
@@ -86,7 +89,12 @@ data class BrowserFile(
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun BrowserDownload(request: BrowserRequest, onFile: (BrowserFile) -> Unit, onClose: () -> Unit) = key(request) {
+fun BrowserDownload(
+    request: BrowserRequest,
+    onFile: (BrowserFile) -> Unit,
+    onResolve: (url: String) -> Unit,
+    onClose: () -> Unit,
+) = key(request) {
     // Keyed on the request: a new one starts with a fresh page and state.
     var webView by remember { mutableStateOf<WebView?>(null) }
     var host by remember { mutableStateOf(Uri.parse(request.pageUrl).host ?: "") }
@@ -109,20 +117,23 @@ fun BrowserDownload(request: BrowserRequest, onFile: (BrowserFile) -> Unit, onCl
     }
 
     Column(
-        Modifier.fillMaxSize().background(C.bg)
-            // Touches stop here: nothing under the browser (the top bar, the game page) gets them.
-            .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } }
-            .imePadding()
-            .trapFocus(),
+        Modifier.fillMaxSize().background(C.bg).imePadding().trapFocus(),
     ) {
         Row(
-            Modifier.fillMaxWidth().background(C.bar).padding(horizontal = 12.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().background(C.bar).padding(horizontal = 12.dp, vertical = 6.dp)
+                // The header consumes its touches, so a tap here never reaches the top bar underneath;
+                // the WebView below scrolls normally.
+                .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text("Get ${request.title}", style = T.h3, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(if (request.browse) request.title.ifEmpty { "Browse" } else "Get ${request.title}", style = T.h3, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    if (handedOver) "Downloading in ROM Store…" else "$host · go through the page; the download is saved to your ${io.github.uposum.romstore.core.model.Systems.label(request.system)} folder",
+                    when {
+                        handedOver -> "Downloading in ROM Store…"
+                        request.browse -> "$host · find a game and tap its download; it is saved to your ${io.github.uposum.romstore.core.model.Systems.label(request.system)} folder"
+                        else -> "$host · go through the page; the download is saved to your ${io.github.uposum.romstore.core.model.Systems.label(request.system)} folder"
+                    },
                     style = T.small, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -169,10 +180,20 @@ fun BrowserDownload(request: BrowserRequest, onFile: (BrowserFile) -> Unit, onCl
                         ui.post { onFile(BrowserFile(url, agent, null, null, -1, referer)) }
                         return true
                     }
+                    val store = RomStoreApp.instance.store
+                    val browseHost = Uri.parse(request.pageUrl).host?.removePrefix("www.")
+                    /** A file host the app can finish on its own (DataDock): resolved and downloaded, not browsed. */
+                    fun resolveOver(url: String): Boolean {
+                        if (handedOver || !store.browserCanFinish(url)) return false
+                        handedOver = true
+                        ui.post { onResolve(url) }
+                        if (request.browse) ui.postDelayed({ handedOver = false }, 2500)
+                        return true
+                    }
                     webViewClient = object : WebViewClient() {
                         override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
-                            // The file itself: the app downloads it.
-                            if (takeOver(req.url.toString(), view.url)) return true
+                            // The file itself, or a file host the app can finish: the app takes over.
+                            if (takeOver(req.url.toString(), view.url) || resolveOver(req.url.toString())) return true
                             // Web pages load here; app links and store links (ad redirects) do not.
                             val scheme = req.url.scheme?.lowercase()
                             return scheme != "http" && scheme != "https"
@@ -197,6 +218,19 @@ fun BrowserDownload(request: BrowserRequest, onFile: (BrowserFile) -> Unit, onCl
                         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                             host = Uri.parse(url).host ?: host
                         }
+
+                        // A site's own download/countdown page holds the file host's link in a button;
+                        // reading it here finishes the download without the wait and without a second click.
+                        override fun onPageFinished(view: WebView, url: String) {
+                            val u = Uri.parse(url)
+                            if (handedOver || u.host?.removePrefix("www.") != browseHost || "download" !in (u.path ?: "")) return
+                            view.evaluateJavascript(
+                                "(function(){var a=document.querySelector('#rdl-btn,a[href*=\"/f/\"],a[download]');return a?a.href:''})()",
+                            ) { value ->
+                                val link = value.trim('"', ' ', '\n').replace("\\/", "/")
+                                if (link.startsWith("http")) resolveOver(link)
+                            }
+                        }
                     }
                     webChromeClient = object : android.webkit.WebChromeClient() {
                         override fun onProgressChanged(view: WebView, newProgress: Int) {
@@ -218,9 +252,10 @@ fun BrowserDownload(request: BrowserRequest, onFile: (BrowserFile) -> Unit, onCl
                                 if (grabbed || url.isNullOrBlank() || url == "about:blank") return
                                 grabbed = true
                                 ui.post { popup.stopLoading(); popup.destroy() }
-                                if (takeOver(url, main.url)) return
-                                val scheme = Uri.parse(url).scheme?.lowercase()
-                                if (scheme == "http" || scheme == "https") ui.post { main.loadUrl(url) }
+                                if (takeOver(url, main.url) || resolveOver(url)) return
+                                // A pop-up that is a file host's own page (datanodes, 1fichier) opens in the
+                                // main view; anything else a click spawns on these sites is an ad, and is dropped.
+                                if (io.github.uposum.romstore.core.net.FileHosts.needsBrowser(url)) ui.post { main.loadUrl(url) }
                             }
                             popup.webViewClient = object : WebViewClient() {
                                 override fun shouldOverrideUrlLoading(v: WebView, req: WebResourceRequest): Boolean {

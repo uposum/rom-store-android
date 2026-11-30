@@ -37,6 +37,15 @@ object SourceDefs {
      *   the app is never disguised as a browser to get in.
      */
 
+    /** A site that blocks the app's own requests but serves a real browser: browsed in-app, not searched. */
+    data class BrowseSite(val id: String, val label: String, val homepage: String, val system: String)
+
+    val BROWSE_SITES: List<BrowseSite> = listOf(
+        BrowseSite("switchsrom", "Switch ROMs", "https://app.switchsrom.com", "switch"),
+    )
+
+    fun browseSite(id: String): BrowseSite? = BROWSE_SITES.firstOrNull { it.id == id }
+
     val IDS: List<String> = ALL.map { it.id }
 
     /**

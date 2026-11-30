@@ -744,15 +744,22 @@ class StoreService(
      */
     suspend fun startBrowserDownload(
         title: String, system: String, source: String, cover: String?, pageUrl: String?,
-        url: String, filename: String, size: Long, headers: Map<String, String>,
+        url: String, filename: String, size: Long, headers: Map<String, String>, resolveLate: Boolean = false,
     ): StartResult = withContext(Dispatchers.IO) {
         val lib = library() ?: return@withContext StartResult.Failed("Choose a ROM folder in Settings first.")
         val consoleFolder = runCatching { lib.consoleFolder(system, create = true) }.getOrNull()
             ?: return@withContext StartResult.Failed("Cannot open the ${Systems.label(system)} folder. Check the ROM folder in Settings.")
         val content = Content.classify(filename, title)
         val folder = addonFolderFor(system, consoleFolder, content.kind) ?: consoleFolder
-        enqueueInto(folder, consoleFolder, system, title, source, filename, url, headers, size, cover, pageUrl, 0.0)
+        val cleanBase = if (settings.value.cleanFileNames) FileNames.base(title, content, null) else null
+        enqueueInto(folder, consoleFolder, system, title, source, filename, url, headers, size, cover, pageUrl, 0.0, resolveLate = resolveLate, cleanBase = cleanBase)
     }
+
+    /** The file name a resolvable host (DataDock) gives its file, or null. */
+    suspend fun hostFileName(pageUrl: String): String? = runCatching { FileHosts.fileName(http, pageUrl) }.getOrNull()
+
+    /** Addresses the in-app browser can finish by itself (its own flow, no browser check). */
+    fun browserCanFinish(url: String): Boolean = FileHosts.resolvesLate(url) && !FileHosts.limitsGuests(url)
 
     private fun enqueueInto(
         folder: FolderNode, consoleFolder: FolderNode, target: String, title: String, sourceId: String,

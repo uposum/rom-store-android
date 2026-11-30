@@ -177,7 +177,7 @@ fun Shell(vm: AppViewModel) {
             libraryGame?.let { LibraryGamePage(vm, it, gamepad) }
         }
         browser?.let { request ->
-            BrowserDownload(request, onFile = { vm.browserFile(request, it) }, onClose = vm::closeBrowser)
+            BrowserDownload(request, onFile = { vm.browserFile(request, it) }, onResolve = { vm.browserResolve(request, it) }, onClose = vm::closeBrowser)
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = if (gamepad) 44.dp else 20.dp)) { data ->
             Snackbar(

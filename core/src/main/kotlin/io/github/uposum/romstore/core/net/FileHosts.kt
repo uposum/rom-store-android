@@ -63,6 +63,17 @@ object FileHosts {
      * The link that serves the bytes, fetched now (it works once).
      * `note` reports what is happening ("1fichier: 42 s").
      */
+    private val DD_FILENAME = Regex(""""filename"\\s*:\\s*"([^"]+)"""")
+
+    /** The file's own name, when the host says it (DataDock); null otherwise. */
+    suspend fun fileName(http: HttpClient, url: String): String? {
+        if (!isDataDock(host(url))) return null
+        val origin = url.substringBefore("://") + "://" + url.substringAfter("://").substringBefore('/')
+        val id = DATADOCK_ID.find(url)?.groupValues?.get(1) ?: return null
+        val info = runCatching { http.request("$origin/api/f/$id", headers = mapOf("Referer" to "$origin/f/$id"), polite = false, retries = 1).text }.getOrNull() ?: return null
+        return DD_FILENAME.find(info)?.groupValues?.get(1)?.let(Html::unescape)?.trim()
+    }
+
     suspend fun resolve(http: HttpClient, url: String, note: (String) -> Unit = {}): String {
         if (!resolvesLate(url)) return url
         if (isDataDock(host(url))) return dataDock(http, url, note)
