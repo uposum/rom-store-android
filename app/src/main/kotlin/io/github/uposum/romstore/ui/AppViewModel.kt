@@ -416,14 +416,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 is StartResult.Failed -> {
                     val pageUrl = r.pageUrl
-                    if (pageUrl != null && io.github.uposum.romstore.core.net.FileHosts.needsBrowser(pageUrl)) {
+                    val hosts = io.github.uposum.romstore.core.net.FileHosts
+                    if (pageUrl != null && hosts.inAppBrowser(pageUrl)) {
+                        // A host with a quick check on its own page (share.zip): the visitor goes through it
+                        // here, and the file it then hands out is saved to the ROM folder like any other.
+                        messages.tryEmit("${hosts.label(pageUrl)} asks for a quick check: tap its Download, the file is saved here.")
+                        _browser.value = BrowserRequest(option.entry.title, option.entry.system, option.entry.source, page.rom.cover ?: option.entry.cover, pageUrl, gameKey = gameKey(page.rom), fileLabel = option.file.label)
+                    } else if (pageUrl != null && hosts.needsBrowser(pageUrl)) {
                         // A file host behind a check: the device's browser gets it (into Downloads).
-                        messages.tryEmit("${io.github.uposum.romstore.core.net.FileHosts.label(pageUrl)} only serves a browser: opening it there.")
+                        messages.tryEmit("${hosts.label(pageUrl)} only serves a browser: opening it there.")
                         external.tryEmit(pageUrl)
                     } else if (pageUrl != null) {
                         // The site wants a browser: open its page here, the download is taken over from it.
                         messages.tryEmit("${option.sourceLabel} needs its page opened: finish it there, the download starts here.")
-                        _browser.value = BrowserRequest(option.entry.title, option.entry.system, option.entry.source, page.rom.cover ?: option.entry.cover, pageUrl, gameKey = gameKey(page.rom))
+                        _browser.value = BrowserRequest(option.entry.title, option.entry.system, option.entry.source, page.rom.cover ?: option.entry.cover, pageUrl, gameKey = gameKey(page.rom), fileLabel = option.file.label)
                     } else {
                         messages.tryEmit(r.error)
                     }
@@ -444,13 +450,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Get one file through the site's page: its download page on the site, else the game's page. */
     fun openBrowser(option: DownloadOption) {
-        if (io.github.uposum.romstore.core.net.FileHosts.needsBrowser(option.file.url)) { external.tryEmit(option.file.url); return }
+        val hosts = io.github.uposum.romstore.core.net.FileHosts
+        val inApp = hosts.inAppBrowser(option.file.url)
+        if (hosts.needsBrowser(option.file.url) && !inApp) { external.tryEmit(option.file.url); return }
         val entryHost = runCatching { android.net.Uri.parse(option.entry.url).host }.getOrNull()
         val fileHost = runCatching { android.net.Uri.parse(option.file.url).host }.getOrNull()
-        val page = if (fileHost != null && fileHost == entryHost) option.file.url else option.file.sourceUrl ?: option.entry.url
+        // The host's own page for a host the in-app browser goes through (share.zip), else the site's page.
+        val page = if (inApp || (fileHost != null && fileHost == entryHost)) option.file.url else option.file.sourceUrl ?: option.entry.url
         if (page.isBlank()) return
         val game = _game.value?.rom
-        _browser.value = BrowserRequest(option.entry.title, option.entry.system, option.entry.source, game?.cover ?: option.entry.cover, page, gameKey = game?.let(::gameKey))
+        _browser.value = BrowserRequest(option.entry.title, option.entry.system, option.entry.source, game?.cover ?: option.entry.cover, page, gameKey = game?.let(::gameKey), fileLabel = option.file.label)
     }
 
     fun closeBrowser() { _browser.value = null }
@@ -477,7 +486,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val filename = io.github.uposum.romstore.core.net.Html.safeFilename(rawName ?: title, "game").let {
                 if (Regex("""(?i)\.(nsp|xci|nsz|xcz|zip|rar|7z)$""").containsMatchIn(it)) it else it + ext
             }
-            when (val r = store.startBrowserDownload(title, request.system, request.source, request.cover, url, url, filename, 0L, emptyMap(), resolveLate = true)) {
+            // Keep the site's page (not the file-host link) so a blocked job's "Open site" reopens it.
+            when (val r = store.startBrowserDownload(title, request.system, request.source, request.cover, request.pageUrl ?: url, url, filename, 0L, emptyMap(), resolveLate = true)) {
                 is StartResult.Started -> {
                     messages.tryEmit("Downloading $title")
                     appRef.startDownloadService()
@@ -503,7 +513,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val r = store.startBrowserDownload(
                 request.title, request.system, request.source, request.cover, request.pageUrl,
-                file.url, name, file.contentLength.coerceAtLeast(0), headers,
+                file.url, name, file.contentLength.coerceAtLeast(0), headers, label = request.fileLabel,
             )
             when (r) {
                 is StartResult.Started -> {

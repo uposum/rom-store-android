@@ -6,6 +6,7 @@ import io.github.uposum.romstore.core.model.ContentKind
 import io.github.uposum.romstore.core.net.FileHosts
 import io.github.uposum.romstore.core.net.HttpError
 import io.github.uposum.romstore.core.net.Response
+import io.github.uposum.romstore.core.sources.NSwitchRomsSource
 import io.github.uposum.romstore.core.sources.RomsNsSource
 import io.github.uposum.romstore.core.sources.SourceOptions
 import io.github.uposum.romstore.core.sources.SwitchsRomSource
@@ -39,6 +40,13 @@ class SwitchSourcesTest {
             "switchsrom.com" in u && u.endsWith("/roms/") -> pages["switchsrom:catalogue"]
             "switchsrom.com" in u && "/download/" in u -> pages["switchsrom:download" + u.trimEnd('/').substringAfterLast('/')]
             "switchsrom.com" in u && "mario-kart-8-deluxe" in u -> pages["switchsrom:post"]
+            "nswitchroms.net" in u && "?s=" in u -> pages["nswitchroms:search"]
+            "nswitchroms.net" in u && "/category/switch-roms/page/2/" in u -> pages["nswitchroms:catalogue2"]
+            "nswitchroms.net" in u && u.endsWith("/category/switch-roms/") -> pages["nswitchroms:catalogue"]
+            "nswitchroms.net" in u && "super-mario-bros-wonder-xci-full-game-update" in u -> pages["nswitchroms:post-sharezip"]
+            "nswitchroms.net" in u && "pokemon-legends-za" in u -> pages["nswitchroms:post-direct"]
+            "nswitchroms.net" in u && "mario-tennis-aces" in u -> pages["nswitchroms:post-vikingfile"]
+            "api.share.zip" in u -> pages["sharezip:" + u.substringAfterLast('/')]
             asked.method == "HEAD" -> ""
             else -> null
         }
@@ -47,6 +55,76 @@ class SwitchSourcesTest {
 
     private val romsns = RomsNsSource(http, SourceOptions("romsns", "ROMsNS", "https://romsns.net"))
     private val switchsrom = SwitchsRomSource(http, SourceOptions("switchsrom", "SwitchsROM", "https://app.switchsrom.com"))
+    private val nswitchroms = NSwitchRomsSource(http, SourceOptions("nswitchroms", "Nswitchroms", "https://nswitchroms.net"))
+
+    @Test fun nswitchromsSearchGivesCleanNames() = runBlocking {
+        val titles = nswitchroms.search("mario wonder", 40, 1).map { it.title }
+        assertTrue(titles.toString(), "Super Mario Bros. Wonder" in titles)
+        assertTrue(titles.toString(), "Mario & Luigi Brothership" in titles)
+        assertTrue(titles.toString(), "Super Mario Maker 2" in titles)
+        assertFalse(titles.toString(), titles.any { Regex("""(?i)\b(download|nsp|xci|guide|details|specs|full game)\b""").containsMatchIn(it) })
+    }
+
+    @Test fun nswitchromsBrowsesItsSwitchCategory() = runBlocking {
+        val games = nswitchroms.browse("switch", 20)
+        assertEquals(20, games.size)
+        assertTrue(games.all { it.system == "switch" && !it.title.startsWith("Download") })
+        assertTrue(nswitchroms.browse("snes", 20).isEmpty())
+    }
+
+    @Test fun nswitchromsTitlesLoseTheArticleTail() {
+        val clean = NSwitchRomsSource::cleanTitle
+        assertEquals("Super Mario Bros. Wonder", clean("Download Super Mario Bros. Wonder XCI Full Game + Update for Nintendo"))
+        assertEquals("Super Mario Bros. Wonder", clean("Download Super Mario Bros. Wonder Switch NSP XCI Guide – Files"))
+        assertEquals("Pokémon Legends Z A", clean("Download Pokémon Legends Z A Switch NSP XCI File Details and Specs"))
+        assertEquals("Super Mario Party Jamboree", clean("Download Super Mario Party Jamboree Switch NSP XCI Details & Specs"))
+        assertEquals("Red Dead Redemption", clean("Red Dead Redemption NSP Full Game + Update Switch ROM Guide"))
+        assertEquals("LEGO Voyagers", clean("Download LEGO Voyagers Switch NSP ROM Guide"))
+    }
+
+    @Test fun nswitchromsShareZipFilesAreNamedByTheHostAndTheUpdateIsAnUpdate() = runBlocking {
+        val game = nswitchroms.search("mario wonder", 40, 1).first { "full-game-update" in it.url }
+        val files = nswitchroms.resolve(game)
+        assertEquals(listOf("Super Mario Bros Wonder v1.2.0.nsp", "Super Mario Bros Wonder.7z"), files.map { it.filename })
+        assertEquals(listOf(146_680_088L, 7_714_894_661L), files.map { it.size })
+        assertTrue(files.all { FileHosts.needsBrowser(it.url) && FileHosts.inAppBrowser(it.url) })
+        val update = Content.classifyFile(files[0].filename, files[0].label, game.title)
+        assertEquals(ContentKind.UPDATE, update.kind)
+        assertEquals("1.2.0", update.version)
+        assertEquals(ContentKind.BASE, Content.classifyFile(files[1].filename, files[1].label, game.title).kind)
+    }
+
+    @Test fun nswitchromsDirectFilesDownloadInTheApp() = runBlocking {
+        val entry = io.github.uposum.romstore.core.model.RomEntry(
+            source = "nswitchroms", sourceId = "pokemon-legends-za-nsp-xci-switch", title = "Pokémon Legends Z A", system = "switch",
+            url = "https://nswitchroms.net/pokemon-legends-za-nsp-xci-switch/",
+        )
+        val files = nswitchroms.resolve(entry)
+        assertEquals(3, files.size)
+        assertTrue(files.all { it.url.startsWith("https://direct-stor.berkasdrive.com/") && FileHosts.inApp(it.url) })
+        assertTrue(files.all { Regex("""(?i)\.(nsp|xci)$""").containsMatchIn(it.filename) })
+    }
+
+    @Test fun nswitchromsVikingfileOpensTheDeviceBrowser() = runBlocking {
+        val entry = io.github.uposum.romstore.core.model.RomEntry(
+            source = "nswitchroms", sourceId = "mario-tennis-aces-nsp", title = "Mario Tennis Aces", system = "switch",
+            url = "https://nswitchroms.net/mario-tennis-aces-nsp/",
+        )
+        val files = nswitchroms.resolve(entry)
+        assertEquals(2, files.size)
+        assertTrue(files.all { FileHosts.needsBrowser(it.url) && !FileHosts.inAppBrowser(it.url) })
+        assertEquals(ContentKind.UPDATE, Content.classifyFile(files[1].filename, files[1].label, entry.title).kind)
+    }
+
+    @Test fun shareZipIsGoneThroughInTheAppsBrowser() {
+        val link = "https://share.zip/file/869ac130-95a3-4fa1-90b4-1c31e8336a2d"
+        assertEquals("share.zip", FileHosts.label(link))
+        assertTrue(FileHosts.needsBrowser(link))
+        assertTrue(FileHosts.inAppBrowser(link))
+        assertFalse(FileHosts.resolvesLate(link))
+        assertTrue("quick check" in FileHosts.browserMessage(link))
+        assertFalse(FileHosts.inAppBrowser("https://vikingfile.com/f/abc"))
+    }
 
     @Test fun romsNsFindsTheGameAndItsDirectFiles() = runBlocking {
         val found = romsns.search("mario kart 8 deluxe", 40, 1)
@@ -128,6 +206,18 @@ class SwitchSourcesTest {
         assertEquals("https://www.retrostic.com", r.matched["retrostic"])
         assertEquals("https://archive.org", r.matched["archiveorg"])
         assertEquals(listOf("app.switchsrom.com", "romheaven.com", "switchroms.to", "nintendo-roms.com"), r.unknown)
+    }
+
+    @Test fun pastingAGamesLinkSetsUpNswitchroms() {
+        val r = io.github.uposum.romstore.core.sources.SourceDefs.parseAddresses(
+            """
+            https://nswitchroms.net/super-mario-bros-wonder-xci-full-game-update/
+
+            https://yuumijungle.com/en/super-mario-bros-wonder-rom-free-download-for-nintendo-13/
+            """.trimIndent(),
+        )
+        assertEquals("https://nswitchroms.net", r.matched["nswitchroms"])
+        assertEquals(listOf("yuumijungle.com"), r.unknown)
     }
 
     @Test fun romsNsDlcIsADlcAndKeepsItsName() {

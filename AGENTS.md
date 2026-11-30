@@ -41,7 +41,8 @@ core/   Kotlin/JVM, unit-tested on the desktop JVM
             (which hosts the app fetches, 1fichier's countdown), LinkCheck
             (expiry inside signed links, readable HTTP errors)
   sources/  one reader per site + SourceDefs (id, label, factory); ArchiveOrg
-            (search + metadata API), RomsNs (direct links), SwitchsRom (DataDock)
+            (search + metadata API), RomsNs (direct links), NSwitchRoms (RomsNs'
+            post reader; share.zip names), SwitchsRom (DataDock)
   art/      BoxArt (libretro-thumbnails), GameTdb, SteamGridCovers,
             IgdbCovers, YouTube, SwitchTitles, ImageUrls, ArtKeys
   store/    StoreService (search/browse/details/download/library), Downloads
@@ -193,6 +194,25 @@ the application id: installed copies could not update.
   (only 1fichier works, its main button leads to a fake download manager);
   switchroms.to and nintendo-roms.com (only a link shortener to Datanodes; the
   latter lists fake PS5 "ROMs").
+- **Nswitchroms** (nswitchroms.net, added Nov 2026): Switch posts read like
+  ROMsNS' (`NSwitchRomsSource` extends `RomsNsSource`; search `?s=`, catalogue
+  `/category/switch-roms/`). Most links are the same direct berkasdrive files;
+  some go to vikingfile (device browser) or share.zip. share.zip shows a
+  5-second wait and then a proof-of-work captcha (Cap) before each download:
+  the app never solves it. `FileHosts.inAppBrowser` sends such a host to the
+  in-app browser (not the device's), where the visitor goes through the page
+  and the file it opens is saved into the ROM folder. The link only says
+  ".nsp"; the host's public details (`FileHosts.shareZip`:
+  `api.share.zip/api/v1/public/files/<id>`) give the name and size, and a
+  versioned .nsp much smaller than the post's largest file is labelled
+  "Update vX" (`NSwitchRomsSource.markUpdate`). The label travels with the
+  browser hand-off (`BrowserRequest.fileLabel` →
+  `startBrowserDownload(label)` → `Content.classifyFile`), so the update goes
+  to `updates/`. Not added: yuumijungle.com (each file behind a "keep this page
+  visible" ad countdown, 3 downloads per 12 h, pop-up ad networks).
+- A new source is off on an existing install until its address is entered
+  (Settings saves `enabledSources` with its defaults); entering an address or
+  a bulk import switches it on.
 - **Bulk import** (Settings → Sources → "Add several at once"):
   `SourceDefs.parseAddresses` matches pasted addresses to readers by host
   (with or without www., subdomains) and names the ones without a reader.
@@ -209,5 +229,11 @@ the application id: installed copies could not update.
   download behind an ad-network unlock gate (`*.zm7tovw3.space`) that dead-ends
   at a blank page in a WebView, so the file is no longer reachable through it;
   the game page still gets a "Browse <site>" button that opens the site searched
-  for the game (`AppViewModel.browseSearch`, GamePage "Also on").
+  for the game (`AppViewModel.browseSearch`, GamePage "Also on"). DataDock's API
+  answers the app's own token request with HTTP 403 while its page works in a
+  browser, so in a browse session `resolveOver` leaves DataDock to the WebView
+  (its own "Download File" button) and the download listener saves the file.
+  Untested on a device: whether that page's download reaches the listener.
+  The browser closes once a download starts; `Downloads.enqueue` returns the
+  running job for a repeat of the same file into the same folder.
 

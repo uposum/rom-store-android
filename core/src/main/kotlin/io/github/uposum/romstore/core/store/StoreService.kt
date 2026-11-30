@@ -745,11 +745,13 @@ class StoreService(
     suspend fun startBrowserDownload(
         title: String, system: String, source: String, cover: String?, pageUrl: String?,
         url: String, filename: String, size: Long, headers: Map<String, String>, resolveLate: Boolean = false,
+        /** What the source called this file ("Update v1.2.0"), for hosts whose file names say less. */
+        label: String? = null,
     ): StartResult = withContext(Dispatchers.IO) {
         val lib = library() ?: return@withContext StartResult.Failed("Choose a ROM folder in Settings first.")
         val consoleFolder = runCatching { lib.consoleFolder(system, create = true) }.getOrNull()
             ?: return@withContext StartResult.Failed("Cannot open the ${Systems.label(system)} folder. Check the ROM folder in Settings.")
-        val content = Content.classify(filename, title)
+        val content = Content.classifyFile(filename, label, title)
         val folder = addonFolderFor(system, consoleFolder, content.kind) ?: consoleFolder
         val cleanBase = if (settings.value.cleanFileNames) FileNames.base(title, content, null) else null
         enqueueInto(folder, consoleFolder, system, title, source, filename, url, headers, size, cover, pageUrl, 0.0, resolveLate = resolveLate, cleanBase = cleanBase)

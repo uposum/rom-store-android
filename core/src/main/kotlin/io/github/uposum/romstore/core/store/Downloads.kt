@@ -456,7 +456,12 @@ class DownloadManager(
             }
             if (jobs[id]?.status == JobStatus.CANCELLED) return
             val message = when (e) {
-                is HttpError -> e.message
+                // A file host that blocks the app but serves a real browser: say what to do, not the raw URL.
+                is HttpError -> if ((e.status == 403 || e.status == 401) && jobs[id]?.pageUrl != null) {
+                    "This site's file host blocked the app (HTTP ${e.status}). Tap Open site, then Open in browser, to download it."
+                } else {
+                    e.message
+                }
                 is OutOfMemoryError -> "Not enough memory for this file: ${e.message ?: "out of memory"}"
                 else -> "${e.javaClass.simpleName}: ${e.message}"
             }

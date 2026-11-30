@@ -184,7 +184,7 @@ class LiveSearchProbe {
         Assume.assumeTrue(System.getProperty("live") == "1")
         val dir = java.io.File(System.getProperty("java.io.tmpdir"), "romstore-probe").apply { mkdirs() }
         val settings = io.github.uposum.romstore.core.store.SettingsStore(java.io.File(dir, "s.json"))
-        settings.update { it.copy(sourceAddresses = SourceDefs.ALL.associate { d -> d.id to d.homepage }) }
+        settings.update { it.copy(sourceAddresses = SourceDefs.ALL.associate { d -> d.id to d.homepage }, enabledSources = SourceDefs.IDS) }
         val store = io.github.uposum.romstore.core.store.StoreService(settings, java.io.File(dir, "data"), java.io.File(dir, "cache"), library = { null })
         store.artwork = io.github.uposum.romstore.core.store.StoreArtwork(store.http, java.io.File(dir, "art"), settings, store.scope)
         store.onTiming = { println("   TIMING $it") }

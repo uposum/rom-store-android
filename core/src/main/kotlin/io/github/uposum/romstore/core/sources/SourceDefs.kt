@@ -25,6 +25,7 @@ object SourceDefs {
         Def("myabandonware", "My Abandonware", "https://www.myabandonware.com", false) { h, o -> MyAbandonwareSource(h, o) },
         Def("homebrewhub", "Homebrew Hub", "https://hh3.gbdev.io", true) { h, o -> HomebrewHubSource(h, o) },
         Def("romsns", "ROMsNS", "https://romsns.net", true) { h, o -> RomsNsSource(h, o) },
+        Def("nswitchroms", "Nswitchroms", "https://nswitchroms.net", true) { h, o -> NSwitchRomsSource(h, o) },
         Def("archiveorg", "Internet Archive", "https://archive.org", false) { h, o -> ArchiveOrgSource(h, o) },
     )
 
@@ -35,6 +36,9 @@ object SourceDefs {
      * - SwitchsRomSource (app.switchsrom.com, files on DataDock): the site answers the
      *   app's requests with HTTP 429 while serving browsers. Add its Def back if that ends;
      *   the app is never disguised as a browser to get in.
+     *
+     * Looked at and left out (Nov 2026): yuumijungle.com (each file behind a "keep this
+     * page visible" ad countdown, 3 downloads per 12 hours, pop-up ad networks).
      */
 
     /** A site that blocks the app's own requests but serves a real browser: browsed in-app, not searched. */
@@ -51,7 +55,7 @@ object SourceDefs {
     /**
      * Sources whose own pictures are flat front covers, usable when nothing
      * better is found. The others are never covers: RomsFun's are 3D case
-     * renders, Retrostic's and RomsDL's wide thumbnails, Switch ROMs' and ROMsNS' banners, the Internet Archive has none.
+     * renders, Retrostic's and RomsDL's wide thumbnails, Switch ROMs', ROMsNS' and Nswitchroms' banners, the Internet Archive has none.
      */
     private val FLAT_COVERS = setOf("romspedia", "myabandonware", "homebrewhub", "switchsrom")
 

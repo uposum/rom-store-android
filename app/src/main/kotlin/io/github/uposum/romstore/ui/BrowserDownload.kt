@@ -58,6 +58,8 @@ data class BrowserRequest(
     val gameKey: String? = null,
     /** A free browsing session of a site, not one game's download page. */
     val browse: Boolean = false,
+    /** What the source called the file ("Update v1.2.0"): says where it goes when the host's file name does not. */
+    val fileLabel: String? = null,
 )
 
 private val GAME_FILE = Regex(
@@ -188,6 +190,11 @@ fun BrowserDownload(
                     /** A file host the app can finish on its own (DataDock): resolved and downloaded, not browsed. */
                     fun resolveOver(url: String): Boolean {
                         if (handedOver || !store.browserCanFinish(url)) return false
+                        // In a browse session, let the WebView run the host's own page — its "Download File"
+                        // button, its token flow, its cookies, its real-browser request (the app's own copy of
+                        // that request is what the host answers with 403). The finished file is caught by the
+                        // download listener below and saved like any other, into the right folder.
+                        if (request.browse && io.github.uposum.romstore.core.net.FileHosts.host(url).startsWith("datadock")) return false
                         handedOver = true
                         ui.post { onResolve(url) }
                         // On success the app closes this browser; if it stays open (resolve failed),

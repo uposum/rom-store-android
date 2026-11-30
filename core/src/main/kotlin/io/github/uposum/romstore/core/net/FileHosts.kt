@@ -1,6 +1,9 @@
 package io.github.uposum.romstore.core.net
 
 import kotlinx.coroutines.delay
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 /**
  * File hosts that catalogue sites link to instead of serving files
@@ -16,14 +19,21 @@ import kotlinx.coroutines.delay
  * - megaup, buzzheavier, send.now, vikingfile, datanodes, frdl and the like
  *   put a Cloudflare check or a captcha in front of the file: only a browser
  *   gets it (`needsBrowser`), so the app offers the site's page instead.
+ * - share.zip: a 5-second wait, then a proof-of-work captcha (Cap) before every
+ *   download. The app never solves it; its page works in the in-app browser
+ *   (`inAppBrowser`), where the visitor does, and the file it then opens is saved
+ *   like any other. The file's name and size are public (`shareZip`).
  */
 object FileHosts {
     private val BROWSER_ONLY = listOf(
         "megaup.net", "buzzheavier.com", "send.now", "vikingfile.com", "vik1ngfile.site",
         "datanodes.to", "frdl.to", "freedlink", "mediafire.com", "gofile.io", "qiwi.gg",
         "ouo.io", "ouo.press", "shrinkme", "mega.nz", "drive.google.com", "uptobox", "rapidgator",
-        "nitroflare", "katfile", "ddownload", "filecrypt",
+        "nitroflare", "katfile", "ddownload", "filecrypt", "share.zip",
     )
+
+    /** Browser-only hosts whose page works in the in-app browser (the file lands in the ROM folder). */
+    private val IN_APP_BROWSER = listOf("share.zip")
 
     private val HOST = Regex("""^[a-zA-Z][a-zA-Z0-9+.-]*://(?:[^/?#@]*@)?([^/?#:]+)""")
 
@@ -36,6 +46,7 @@ object FileHosts {
         return when {
             h.endsWith("1fichier.com") -> "1fichier"
             isDataDock(h) -> "DataDock"
+            isShareZip(h) -> "share.zip"
             h.isEmpty() -> "link"
             else -> h.substringBeforeLast('.').substringAfterLast('.').replaceFirstChar { it.uppercase() }
         }
@@ -45,6 +56,14 @@ object FileHosts {
         val h = host(url)
         return BROWSER_ONLY.any { h == it || h.endsWith(".$it") || it in h }
     }
+
+    /** A browser-only host whose own page the in-app browser can go through (no device browser needed). */
+    fun inAppBrowser(url: String): Boolean {
+        val h = host(url)
+        return IN_APP_BROWSER.any { h == it || h.endsWith(".$it") }
+    }
+
+    private fun isShareZip(host: String) = host == "share.zip" || host.endsWith(".share.zip")
 
     fun resolvesLate(url: String): Boolean = host(url).let { it.endsWith("1fichier.com") || isDataDock(it) }
 
@@ -57,7 +76,30 @@ object FileHosts {
     fun inApp(url: String): Boolean = !needsBrowser(url)
 
     fun browserMessage(url: String): String =
-        "${label(url)} asks for a browser check (Cloudflare or a captcha); get this file from the site in a browser"
+        if (inAppBrowser(url)) "${label(url)} asks for a quick check (a captcha) before each download; finish it on its page"
+        else "${label(url)} asks for a browser check (Cloudflare or a captcha); get this file from the site in a browser"
+
+    private val SHARE_ZIP_ID = Regex("""share\.zip/file/([0-9a-fA-F-]{36})""")
+
+    /**
+     * A share.zip file's name (with its extension) and size, from the public
+     * details its own page shows; null for a protected or private share, or
+     * when the host does not answer. Never touches the download itself.
+     */
+    suspend fun shareZip(http: HttpClient, url: String): Pair<String, Long?>? {
+        val id = SHARE_ZIP_ID.find(url)?.groupValues?.get(1) ?: return null
+        val text = runCatching {
+            http.request("https://api.share.zip/api/v1/public/files/$id", headers = mapOf("Accept" to "application/json"), polite = false, retries = 1).text
+        }.getOrNull() ?: return null
+        val obj = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return null
+        fun str(key: String) = (obj[key] as? JsonPrimitive)?.takeIf { it.isString }?.content
+        if (str("kind") == "PRIVATE" || (obj["protected"] as? JsonPrimitive)?.content == "true") return null
+        val name = str("name")?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        val ext = str("extension")?.trim()?.trimStart('.')?.lowercase()
+        val size = (obj["sizeBytes"] as? JsonPrimitive)?.content?.toLongOrNull()
+        val full = if (ext.isNullOrEmpty() || name.endsWith(".$ext", ignoreCase = true)) name else "$name.$ext"
+        return full to size
+    }
 
     /**
      * The link that serves the bytes, fetched now (it works once).

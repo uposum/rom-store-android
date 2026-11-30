@@ -25,7 +25,7 @@ import java.net.URLDecoder
  *
  * The posts' pictures are wide banners, never covers.
  */
-class RomsNsSource(http: HttpClient, options: SourceOptions) : Source(http, options) {
+open class RomsNsSource(http: HttpClient, options: SourceOptions) : Source(http, options) {
     override val supportsBrowse: Boolean = true
 
     override fun browseSystems(): Set<String> = setOf("switch")
@@ -42,7 +42,7 @@ class RomsNsSource(http: HttpClient, options: SourceOptions) : Source(http, opti
         return pagedCatalogue({ n -> if (n == 1) "$base/" else "$base/page/$n/" }, limit, maxPages = 8) { parseArticles(it) }
     }
 
-    fun parseArticles(html: String): List<RomEntry> {
+    open fun parseArticles(html: String): List<RomEntry> {
         val entries = mutableListOf<RomEntry>()
         for (m in ARTICLE.findAllFast(html)) {
             val url = Html.unescape(m.groupValues[1])
