@@ -253,9 +253,10 @@ fun BrowserDownload(
                                 grabbed = true
                                 ui.post { popup.stopLoading(); popup.destroy() }
                                 if (takeOver(url, main.url) || resolveOver(url)) return
-                                // A pop-up that is a file host's own page (datanodes, 1fichier) opens in the
-                                // main view; anything else a click spawns on these sites is an ad, and is dropped.
-                                if (io.github.uposum.romstore.core.net.FileHosts.needsBrowser(url)) ui.post { main.loadUrl(url) }
+                                // The click's target (a download/ad page) opens in the main view, so the user
+                                // can follow it; a file or file host reached along the way is taken over above.
+                                val scheme = Uri.parse(url).scheme?.lowercase()
+                                if (scheme == "http" || scheme == "https") ui.post { main.loadUrl(url) }
                             }
                             popup.webViewClient = object : WebViewClient() {
                                 override fun shouldOverrideUrlLoading(v: WebView, req: WebResourceRequest): Boolean {

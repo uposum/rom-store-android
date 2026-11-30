@@ -28,6 +28,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
@@ -184,6 +185,18 @@ fun GamePageView(vm: AppViewModel, page: GamePage, gamepad: Boolean) {
                     }
                     // Updates and DLC
                     AddonsSection(page, onDownload = vm::download, onDownloadAll = vm::downloadAll, onBrowser = vm::openBrowser)
+                    // Sites that only work in a browser: open one, searched for this game.
+                    val browseSites = io.github.uposum.romstore.core.sources.SourceDefs.BROWSE_SITES.filter { it.system == rom.system }
+                    if (browseSites.isNotEmpty()) {
+                        Spacer(Modifier.height(20.dp))
+                        Text("Also on", style = T.h2)
+                        Spacer(Modifier.height(10.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            browseSites.forEach { site ->
+                                Btn("Browse ${site.label}", { vm.browseSearch(site, rom.title) }, kind = ButtonKind.Secondary, icon = Icons.Rounded.Language)
+                            }
+                        }
+                    }
                     // Media
                     val media = rom.media
                     if (media != null && (media.shots.isNotEmpty() || media.trailer != null)) {

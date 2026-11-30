@@ -205,7 +205,9 @@ the application id: installed copies could not update.
   `FileHosts.fileName`). DataDock is a `FileHosts` host (a token step, then the
   file; no captcha). The browser never defeats a site's checks or ads: a page's
   ad pop-ups are dropped (only real file-host pages open), and the user clicks
-  through any ad-unlock redirects themselves. Nov 2026: switchsrom put its main
-  "Download ROM" button behind an ad-unlock redirect (`unlock-*.space`), so the
-  file now sits behind the site's own ads.
+  through any ad-unlock redirects themselves. Nov 2026: switchsrom moved its
+  download behind an ad-network unlock gate (`*.zm7tovw3.space`) that dead-ends
+  at a blank page in a WebView, so the file is no longer reachable through it;
+  the game page still gets a "Browse <site>" button that opens the site searched
+  for the game (`AppViewModel.browseSearch`, GamePage "Also on").
 

@@ -42,8 +42,10 @@ class ArchiveOrgSource(http: HttpClient, options: SourceOptions) : Source(http, 
     override suspend fun search(query: String, limit: Int, page: Int): List<RomEntry> {
         val words = queryWords(query)
         if (words.isEmpty()) return emptyList()
-        val rows = limit.coerceIn(10, 50)
-        val q = "title:(${words.joinToString(" AND ")}) AND mediatype:(software OR data)"
+        val rows = limit.coerceIn(20, 50)
+        // Ranked by how many query words the title has (not every word required), so a game
+        // uploaded under a slightly different name ("Super Mario Wonder" for "...Bros. Wonder") still shows.
+        val q = "title:(${words.joinToString(" ")}) AND mediatype:(software OR data)"
         val url = "$base/advancedsearch.php?q=${Html.quotePlus(q)}" +
             "&fl%5B%5D=identifier&fl%5B%5D=title&fl%5B%5D=downloads&rows=$rows&page=${maxOf(1, page)}&output=json"
         val data = json.parseToJsonElement(http.request(url, polite = false).text.ifEmpty { "{}" }) as? JsonObject ?: return emptyList()
@@ -149,7 +151,7 @@ class ArchiveOrgSource(http: HttpClient, options: SourceOptions) : Source(http, 
 
         /** Uploads that are not a game: mods, patches, demos, saves, art, 3D models. */
         private val NOT_A_GAME = Regex(
-            """\b(mods?|modded|3d models?|models|stls?|\.stl|patch(es)?|cheats?|saves?|save ?data|shaders?|textures?|logo|soundtrack|ost|manual|wallpapers?|fake|leak|demo|kiosk|trainer|translation|romhack|hack)\b""",
+            """\b(mods?|modded|3d models?|models|stls?|\.stl|patch(es)?|cheats?|saves?|save ?data|shaders?|textures?|logo|soundtrack|ost|manual|wallpapers?|fake|leak|demo|kiosk|trainer|translation|romhack|hack|fan ?game|fangame|fanmade|repacks?|fitgirl|dodi|level editor|editor|prototype|unreleased|beta|sample|cosmetics?|skins?|moveset|movesets|announcer|project m|smg4|render|renders|amiibo|costume|outfit|\bmod\b)\b""",
             RegexOption.IGNORE_CASE,
         )
 

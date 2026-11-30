@@ -460,6 +460,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         _browser.value = BrowserRequest(site.label, site.system, site.id, null, site.homepage, browse = true)
     }
 
+    /** Open a browse site already searching for a game (from its page in the app). */
+    fun browseSearch(site: io.github.uposum.romstore.core.sources.SourceDefs.BrowseSite, title: String) {
+        val q = java.net.URLEncoder.encode(io.github.uposum.romstore.core.model.Content.baseTitle(title), "UTF-8")
+        _browser.value = BrowserRequest(title, site.system, site.id, null, "${site.homepage}/?s=$q", browse = true)
+    }
+
     /** The in-app browser reached a file host the app can finish (DataDock): resolve its name and download it. */
     fun browserResolve(request: BrowserRequest, url: String) {
         viewModelScope.launch {
