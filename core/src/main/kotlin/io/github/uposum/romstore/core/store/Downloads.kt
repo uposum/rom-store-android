@@ -207,6 +207,9 @@ class DownloadManager(
         keepArchive: Boolean = true, prepareSeconds: Double = 0.0, cover: String? = null, folderLabel: String? = null,
         pageUrl: String? = null, resolveLate: Boolean = false, cleanBase: String? = null,
     ): DownloadJob {
+        // A repeat press of the same file into the same folder returns the job already running,
+        // never a second copy of it (the in-app browser can fire a link more than once).
+        jobs.values.firstOrNull { it.active && it.destination == destination && it.filename == filename }?.let { return it }
         val id = "dl-${System.currentTimeMillis() / 1000}-${counter.incrementAndGet()}"
         val job = DownloadJob(
             id = id, title = title, system = system, source = source, filename = filename, url = url,

@@ -178,6 +178,9 @@ fun BrowserDownload(
                         if (handedOver || !isGameFile(url)) return false
                         handedOver = true
                         ui.post { onFile(BrowserFile(url, agent, null, null, -1, referer)) }
+                        // On success the app closes this browser; if it stays open (the download failed),
+                        // re-arm so the page can be tried again. The store drops a same-file duplicate.
+                        ui.postDelayed({ handedOver = false }, 4000)
                         return true
                     }
                     val store = RomStoreApp.instance.store
@@ -187,7 +190,9 @@ fun BrowserDownload(
                         if (handedOver || !store.browserCanFinish(url)) return false
                         handedOver = true
                         ui.post { onResolve(url) }
-                        if (request.browse) ui.postDelayed({ handedOver = false }, 2500)
+                        // On success the app closes this browser; if it stays open (resolve failed),
+                        // re-arm so the page can be tried again. The store drops a same-file duplicate.
+                        ui.postDelayed({ handedOver = false }, 4000)
                         return true
                     }
                     webViewClient = object : WebViewClient() {

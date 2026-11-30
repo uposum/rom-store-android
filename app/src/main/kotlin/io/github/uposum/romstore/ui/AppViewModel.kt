@@ -478,11 +478,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 if (Regex("""(?i)\.(nsp|xci|nsz|xcz|zip|rar|7z)$""").containsMatchIn(it)) it else it + ext
             }
             when (val r = store.startBrowserDownload(title, request.system, request.source, request.cover, url, url, filename, 0L, emptyMap(), resolveLate = true)) {
-                is StartResult.Started -> { messages.tryEmit("Downloading $title"); appRef.startDownloadService() }
+                is StartResult.Started -> {
+                    messages.tryEmit("Downloading $title")
+                    appRef.startDownloadService()
+                    // The download took: close the browser so the same file is not started again by accident.
+                    _browser.value = null
+                }
+                // Kept open on a failure, so the page can be retried or opened in a real browser.
                 is StartResult.Failed -> messages.tryEmit(r.error)
             }
-            // A browse session stays open so more games can be grabbed; a game-page hand-off closes.
-            if (!request.browse) _browser.value = null
         }
     }
 
@@ -508,10 +512,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     request.gameKey?.let { key -> _jobsByGame.update { it + (key to r.job.id) } }
                     messages.tryEmit("Downloading $name")
                     appRef.startDownloadService()
+                    _browser.value = null
                 }
+                // Kept open on a failure, so the page can be retried or opened in a real browser.
                 is StartResult.Failed -> messages.tryEmit(r.error)
             }
-            _browser.value = null
         }
     }
 
