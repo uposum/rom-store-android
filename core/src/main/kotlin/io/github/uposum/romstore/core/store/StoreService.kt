@@ -719,6 +719,10 @@ class StoreService(
                 }
             }
         }
+        // The link a site's own download page handed out can be a host that only serves a browser.
+        if (url != file.url && FileHosts.needsBrowser(url)) {
+            return@withContext StartResult.Failed(FileHosts.browserMessage(url) + ".", url)
+        }
         val original = file.filename.ifEmpty { Html.filenameFromUrl(url).ifEmpty { "${entry.title}.zip" } }
         // Saved under the game's clean name, not "Mario_Kart_8_Deluxe_[…]_[taodung.com].rar".
         val cleanBase = if (settings.value.cleanFileNames) FileNames.base(rom.title.ifEmpty { entry.title }, content, file.region ?: entry.region) else null

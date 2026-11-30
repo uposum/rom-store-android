@@ -54,7 +54,7 @@ class SpeedTest(private val scope: CoroutineScope) {
                 if (!seen.add(entry.key)) continue
                 val all = try { entry.files.ifEmpty { source.resolve(entry) } } catch (e: Exception) { last = "could not open a game page: ${e.message}"; continue }
                 // Never spend a host's guest download (1fichier) or open one that needs a browser.
-                val files = all.filter { !io.github.uposum.romstore.core.net.FileHosts.needsBrowser(it.url) && !io.github.uposum.romstore.core.net.FileHosts.resolvesLate(it.url) }
+                val files = all.filter { !io.github.uposum.romstore.core.net.FileHosts.needsBrowser(it.url) && !io.github.uposum.romstore.core.net.FileHosts.limitsGuests(it.url) }
                 if (files.isEmpty() && all.isNotEmpty()) { last = "its files are on hosts with a wait or a browser check"; continue }
                 if (files.isNotEmpty()) {
                     found += entry to files.maxBy { it.size ?: entry.size ?: 0L }
@@ -75,7 +75,12 @@ class SpeedTest(private val scope: CoroutineScope) {
         for ((entry, file) in candidates) {
             val result = try {
                 val asked = System.nanoTime()
-                val url = source.resolveDownload(file)
+                var url = source.resolveDownload(file)
+                // A host with a guest limit is never spent on a test; one with a token step (DataDock) is followed.
+                if (io.github.uposum.romstore.core.net.FileHosts.limitsGuests(url) || io.github.uposum.romstore.core.net.FileHosts.needsBrowser(url)) {
+                    throw IllegalStateException("its files are on hosts with a wait or a browser check")
+                }
+                url = io.github.uposum.romstore.core.net.FileHosts.resolve(http, url)
                 val handedOut = (System.nanoTime() - asked) / 1e9
                 val s = http.sample(url, maxBytes = SpeedTestRules.SAMPLE_BYTES, maxSeconds = SpeedTestRules.SAMPLE_SECONDS)
                 handedOut to s

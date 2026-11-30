@@ -42,7 +42,7 @@ class LiveSearchProbe {
         Assume.assumeTrue(System.getProperty("live") == "1")
         val http = HttpClient()
         val q = System.getProperty("q")?.ifEmpty { null } ?: "monster hunter rise"
-        for ((id, address) in listOf("romsfun" to "https://romsfun.com", "romspedia" to "https://www.romspedia.com", "switchroms" to "https://nintendo-switch-roms.com")) {
+        for ((id, address) in listOf("romsfun" to "https://romsfun.com", "romspedia" to "https://www.romspedia.com", "romsns" to "https://romsns.net")) {
             val source = SourceDefs.build(id, http, address)!!
             val entries = runCatching { source.search(q, 10) }.getOrElse { println("$id search failed: ${it.message}"); continue }
             val switch = entries.filter { it.system == "switch" }.take(2)
@@ -74,7 +74,7 @@ class LiveSearchProbe {
     @Test
     fun anySearch() = runBlocking {
         Assume.assumeTrue(System.getProperty("live") == "1")
-        val id = System.getProperty("src") ?: "switchroms"
+        val id = System.getProperty("src") ?: "romsns"
         val address = SourceDefs.get(id)!!.homepage
         val source = SourceDefs.build(id, HttpClient(), address)!!
         val entries = source.search(System.getProperty("q") ?: "update", 40)
@@ -176,13 +176,6 @@ class LiveSearchProbe {
             val s = http.sample(f.url, maxBytes = 30L * 1024 * 1024, maxSeconds = 8.0)
             println("   archive speed: ${s.bytes / s.seconds / 1e6} MB/s over ${s.bytes} bytes")
         }
-        val nsw = SourceDefs.build("nswgame", http, "https://nswgf.com")!!
-        val entry = nsw.search(q, 20).firstOrNull { it.system == "switch" } ?: return@runBlocking
-        val files = nsw.resolve(entry)
-        files.forEach { println("   nswgame | ${it.label} | ${it.filename}") }
-        val late = files.firstOrNull { io.github.uposum.romstore.core.net.FileHosts.resolvesLate(it.url) } ?: return@runBlocking
-        val link = runCatching { io.github.uposum.romstore.core.net.FileHosts.resolve(http, late.url) { println("     note: $it") } }
-        println("   1fichier: " + (link.getOrNull() ?: link.exceptionOrNull()?.message))
     }
 
     /** The whole store as the app runs it: every reader at its own address, the cover rules, merging. */
@@ -239,5 +232,25 @@ class LiveSearchProbe {
         val r = runCatching { io.github.uposum.romstore.core.store.Unpack.unpack(node, folder, java.io.File(out, "scratch")) }
         println("   UNPACK result: " + (r.getOrNull()?.joinToString { "${it.name} ${it.size}" } ?: "${r.exceptionOrNull()}"))
         out.deleteRecursively()
+    }
+
+    @Test
+    fun switchSources(): Unit = runBlocking {
+        Assume.assumeTrue(System.getProperty("live") == "1")
+        val http = HttpClient()
+        val q = System.getProperty("q")?.ifEmpty { null } ?: "zelda tears of the kingdom"
+        for ((id, home) in listOf("romsns" to "https://romsns.net", "switchsrom" to "https://app.switchsrom.com")) {
+            val src = if (id == "switchsrom") io.github.uposum.romstore.core.sources.SwitchsRomSource(http, io.github.uposum.romstore.core.sources.SourceOptions(id, id, home)) else SourceDefs.build(id, http, home)!!
+            val found = src.search(q, 10)
+            println("   $id: ${found.size} results: ${found.take(4).joinToString { it.title }}")
+            val game = found.firstOrNull() ?: continue
+            val files = src.resolve(game)
+            files.forEach { println("     ${it.label} | ${it.filename} | ${it.size} | ${it.url.take(70)}") }
+            val first = files.firstOrNull() ?: continue
+            var url = src.resolveDownload(first)
+            url = io.github.uposum.romstore.core.net.FileHosts.resolve(http, url)
+            val s = http.sample(url, maxBytes = 16L shl 20, maxSeconds = 5.0)
+            println("     sample: ${(s.bytes / s.seconds / 1e6)} MB/s from ${url.take(60)}")
+        }
     }
 }

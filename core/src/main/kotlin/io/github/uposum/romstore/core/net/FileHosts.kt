@@ -10,6 +10,9 @@ import kotlinx.coroutines.delay
  *   one-time link. A guest gets one download every so often; when the host
  *   says to wait, that is reported, never worked around. The link is fetched
  *   when the download starts (`resolvesLate`), so a retry gets a fresh one.
+ * - DataDock: its page asks its own API for the file's details, then for a
+ *   one-time token, and the download address with that token redirects to the
+ *   file (no wait, no captcha). Fetched as the download starts, like 1fichier.
  * - megaup, buzzheavier, send.now, vikingfile, datanodes, frdl and the like
  *   put a Cloudflare check or a captcha in front of the file: only a browser
  *   gets it (`needsBrowser`), so the app offers the site's page instead.
@@ -32,6 +35,7 @@ object FileHosts {
         val h = host(url)
         return when {
             h.endsWith("1fichier.com") -> "1fichier"
+            isDataDock(h) -> "DataDock"
             h.isEmpty() -> "link"
             else -> h.substringBeforeLast('.').substringAfterLast('.').replaceFirstChar { it.uppercase() }
         }
@@ -42,7 +46,12 @@ object FileHosts {
         return BROWSER_ONLY.any { h == it || h.endsWith(".$it") || it in h }
     }
 
-    fun resolvesLate(url: String): Boolean = host(url).endsWith("1fichier.com")
+    fun resolvesLate(url: String): Boolean = host(url).let { it.endsWith("1fichier.com") || isDataDock(it) }
+
+    private fun isDataDock(host: String) = host.startsWith("datadock") && !host.endsWith("workers.dev")
+
+    /** A guest limit makes every link of this host precious (the speed test must not spend one). */
+    fun limitsGuests(url: String): Boolean = host(url).endsWith("1fichier.com")
 
     /** The host can be downloaded from in the app (directly or after its wait). */
     fun inApp(url: String): Boolean = !needsBrowser(url)
@@ -56,6 +65,7 @@ object FileHosts {
      */
     suspend fun resolve(http: HttpClient, url: String, note: (String) -> Unit = {}): String {
         if (!resolvesLate(url)) return url
+        if (isDataDock(host(url))) return dataDock(http, url, note)
         return oneFichier(http, url, note)
     }
 
@@ -63,6 +73,35 @@ object FileHosts {
     private val COUNTDOWN = Regex("""var\s+ct\s*=\s*(\d+)""")
     private val ADZ = Regex("""name="adz"\s+value="([^"]*)"""")
     private val LINK = Regex("""https://[a-z0-9-]+\.1fichier\.com/[A-Za-z0-9_-]{6,}""")
+
+    private val DATADOCK_ID = Regex("""/f/([A-Za-z0-9_-]+)""")
+    private val TOKEN = Regex(""""token"\s*:\s*"([^"]+)"""")
+
+    private suspend fun dataDock(http: HttpClient, link: String, note: (String) -> Unit): String {
+        val origin = link.substringBefore("://") + "://" + link.substringAfter("://").substringBefore('/')
+        val id = DATADOCK_ID.find(link)?.groupValues?.get(1)
+            ?: throw HttpError("Not a DataDock file link", 400, link, retry = false)
+        val headers = mapOf("Referer" to "$origin/f/$id", "Accept" to "application/json")
+        note("Asking DataDock for the file…")
+        val info = try {
+            http.request("$origin/api/f/$id", headers = headers, polite = false, retries = 1).text
+        } catch (e: HttpError) {
+            if (e.status == 404 || e.status == 410) throw HttpError("DataDock no longer has this file", 404, link, retry = false)
+            throw e
+        }
+        if ("\"share_id\"" !in info) throw HttpError("DataDock did not describe this file", 502, link, retry = false)
+        val token = TOKEN.find(http.request("$origin/api/f/$id/token", "POST", ByteArray(0), headers, polite = false, retries = 1).text)
+            ?.groupValues?.get(1) ?: throw HttpError("DataDock did not hand out a download token (its daily limit may be reached)", 429, link, retry = false)
+        val download = "$origin/api/f/$id/download?token=$token"
+        // The address redirects to the file on DataDock's CDN; ask without following so the token is not spent twice.
+        val answer = http.request(download, headers = headers, allowRedirects = false, maxBytes = 4096, polite = false, retries = 0)
+        val location = answer.header("location")
+        if (answer.status in 300..399 && location.isNotEmpty()) return if (location.startsWith("http")) location else origin + location
+        // No redirect: the address itself serves the file; a fresh token for the real download.
+        val again = TOKEN.find(http.request("$origin/api/f/$id/token", "POST", ByteArray(0), headers, polite = false, retries = 1).text)
+            ?.groupValues?.get(1) ?: throw HttpError("DataDock did not hand out a download token", 429, link, retry = false)
+        return "$origin/api/f/$id/download?token=$again"
+    }
 
     private suspend fun oneFichier(http: HttpClient, link: String, note: (String) -> Unit): String {
         // "?<file id>&af=<uploader>": with the extra parameter the host answers a page that only sets a cookie.

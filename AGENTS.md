@@ -41,7 +41,7 @@ core/   Kotlin/JVM, unit-tested on the desktop JVM
             (which hosts the app fetches, 1fichier's countdown), LinkCheck
             (expiry inside signed links, readable HTTP errors)
   sources/  one reader per site + SourceDefs (id, label, factory); ArchiveOrg
-            (search + metadata API), NswGame (posts linking to file hosts)
+            (search + metadata API), RomsNs (direct links), SwitchsRom (DataDock)
   art/      BoxArt (libretro-thumbnails), GameTdb, SteamGridCovers,
             IgdbCovers, YouTube, SwitchTitles, ImageUrls, ArtKeys
   store/    StoreService (search/browse/details/download/library), Downloads
@@ -182,4 +182,18 @@ the application id: installed copies could not update.
 - **Each download has its own `.part`** (`<file>.<job id>.part`; the old
   per-file name is adopted on resume). A run writes its job's state only while
   it owns the job's cancel token, and cancel/retry stop the HTTP call.
+- **Sources looked at, Nov 2026**: added ROMsNS (romsns.net: direct links on
+  its file server, base/update/DLC per post; a few posts link Datanodes or
+  Vikingfile, which open in the browser). Not offered: NSWGame (removed:
+  only 1fichier worked in the app); Switch ROMs (nintendo-switch-roms.com no
+  longer resolves; ROMsNS uses the same file server); SwitchsROM
+  (app.switchsrom.com, files on DataDock, reader and DataDock support kept)
+  answers the app with HTTP 429 while serving browsers; romheaven.com
+  (Turnstile on downloads, pop-under ads, Steam DRM-bypass tools); nswvault.com
+  (only 1fichier works, its main button leads to a fake download manager);
+  switchroms.to and nintendo-roms.com (only a link shortener to Datanodes; the
+  latter lists fake PS5 "ROMs").
+- **Bulk import** (Settings → Sources → "Add several at once"):
+  `SourceDefs.parseAddresses` matches pasted addresses to readers by host
+  (with or without www., subdomains) and names the ones without a reader.
 

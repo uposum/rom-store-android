@@ -18,8 +18,9 @@ class SourceParsersTest {
         val fixture = FixtureHttp.fixture(sourceId)
         val expected = fixture["expected"]!!.jsonObject
         val http = FixtureHttp(fixture["calls"]!!.jsonObject)
-        val def = SourceDefs.get(sourceId)!!
-        val source = SourceDefs.build(sourceId, http, def.homepage)!!
+        // Readers no longer offered (their site is gone) keep their recorded pages tested.
+        val source = SourceDefs.get(sourceId)?.let { SourceDefs.build(sourceId, http, it.homepage)!! }
+            ?: io.github.uposum.romstore.core.sources.SwitchRomsSource(http, io.github.uposum.romstore.core.sources.SourceOptions(sourceId, sourceId, "https://nintendo-switch-roms.com"))
         val query = fixture["query"]
         val entries = if (query == null || query is JsonNull) {
             source.browse("switch", limit = 10).take(10)

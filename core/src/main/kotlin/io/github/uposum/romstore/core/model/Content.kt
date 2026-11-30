@@ -60,6 +60,7 @@ object Content {
     private val DOTTED_VERSION = Regex("""(?<![\w.])v?(\d{1,2}\.\d{1,2}(?:\.\d{1,3})?[a-z]?)(?![\w.])""", RegexOption.IGNORE_CASE)
     private val DLC_WORDS = Regex("""\b(dlcs?|add[- ]?ons?|season[ _-]?pass|expansion[ _-]?pass|downloadable[ _-]?content)\b""", RegexOption.IGNORE_CASE)
     // "Update400" (a site's "Update 4.0.0" without dots) counts too.
+    private val FILE_EXT = Regex("""(\.(nsp|nsz|xci|xcz))?\.(nsp|nsz|xci|xcz|zip|rar|7z)$""", RegexOption.IGNORE_CASE)
     private val UPDATE_WORDS = Regex("""\b(updates?|updated|upd|patch(?:ed)?)\d*\b""", RegexOption.IGNORE_CASE)
     private val FIRMWARE_NOTE = Regex("""\([^)]*firmware[^)]*\)""", RegexOption.IGNORE_CASE)
     private val BASE_WORDS = Regex("""\b(base[ _-]?game|base|full[ _-]?game)\b""", RegexOption.IGNORE_CASE)
@@ -118,7 +119,8 @@ object Content {
     }
 
     fun classify(filename: String?, title: String? = null): ContentInfo {
-        val name = (filename ?: "").replace('_', ' ').replace('+', ' ')
+        // The extension is not part of the name ("Update v3.0.5.nsp" has the version 3.0.5).
+        val name = FILE_EXT.replace(filename ?: "", "").replace('_', ' ').replace('+', ' ')
         val text = name + " " + (title ?: "")
         val tid = titleId(name) ?: titleId(title)
         val switchVersion = SWITCH_VERSION.find(name)?.groupValues?.get(1)?.toLongOrNull()

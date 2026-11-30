@@ -132,6 +132,13 @@ object FileNames {
         val lower = original.lowercase()
         if (KEEP.any { lower.endsWith(it) }) return original
         val ext = EXT.find(original)?.value ?: return original
+        // A DLC keeps its own name ("Game DLC Booster Course Pass"): one game has several.
+        var base = base
+        if (Regex("""\bDLC$""").containsMatchIn(base)) {
+            val own = TitleClean.display(original).substringAfterLast(" DLC", "").replace(Regex("""(?<=[A-Za-z])\.(?=[A-Za-z])"""), " ").trim(' ', '-', '_', '.')
+                .replace(Regex("""\b0100[0-9A-Fa-f]{12}\b|\bv\d+\b"""), "").replace(Regex("""\s{2,}"""), " ").trim()
+            if (own.isNotEmpty() && own.length <= 60) base = "$base $own"
+        }
         // "(Disc 2)" is what tells the discs of one game apart.
         val disc = DISC.find(original)?.value?.let { m -> " (" + m.trim('(', ')', ' ', '[', ']') + ")" } ?: ""
         val ids = if (system == "switch") {

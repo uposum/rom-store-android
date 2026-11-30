@@ -152,7 +152,7 @@ class StoreArtwork(
         var missing = mutableListOf<RomEntry>()
         for (entry in switch) {
             // Switch ROMs' pictures are wide banners: never a cover, not even the last one.
-            if (entry.source == "switchroms") entry.extra.str("siteCover")?.let { banner ->
+            if (entry.source == "switchroms" || entry.source == "romsns") entry.extra.str("siteCover")?.let { banner ->
                 entry.extra.putStr("banner", banner)
                 entry.extra.remove("siteCover")
                 entry.extra.remove("siteCoverFull")

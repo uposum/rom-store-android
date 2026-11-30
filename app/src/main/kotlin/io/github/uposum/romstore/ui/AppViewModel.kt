@@ -573,6 +573,27 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         refreshLibrary()
     }
 
+    /** Set up every source a pasted list of addresses names; say which addresses have no reader. */
+    fun importSources(text: String) {
+        val r = io.github.uposum.romstore.core.sources.SourceDefs.parseAddresses(text)
+        if (r.matched.isEmpty() && r.unknown.isEmpty()) { messages.tryEmit("No site addresses in that text"); return }
+        if (r.matched.isNotEmpty()) {
+            updateSettings { s ->
+                s.copy(sourceAddresses = s.sourceAddresses + r.matched, enabledSources = (s.enabledSources + r.matched.keys).distinct())
+            }
+            r.matched.keys.forEach { store.resetHealth(it) }
+            store.clearCache()
+            refreshSources()
+            refreshConsoles()
+        }
+        messages.tryEmit(
+            listOfNotNull(
+                r.matched.takeIf { it.isNotEmpty() }?.let { m -> "Set up ${m.size}: " + m.keys.joinToString { io.github.uposum.romstore.core.sources.SourceDefs.label(it) } },
+                r.unknown.takeIf { it.isNotEmpty() }?.let { u -> "No reader for " + u.joinToString() },
+            ).joinToString(" · "),
+        )
+    }
+
     fun setSourceAddress(id: String, address: String) {
         updateSettings { s ->
             val enabled = if (address.isNotBlank() && id !in s.enabledSources) s.enabledSources + id else s.enabledSources

@@ -193,10 +193,60 @@ private fun androidx.compose.foundation.lazy.LazyListScope.sourcesPane(vm: AppVi
             "ROM Store reads these catalogue sites but ships none of their addresses: enter the address of each site you use. A source without an address is never asked. Sites that ask for a login, a captcha or a browser check are reported, never worked around.",
         )
     }
+    item { ImportSourcesCard(vm) }
     item { SpeedTestCard(vm) }
     item {
         val sources by vm.sources.collectAsStateWithLifecycle()
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { sources.forEach { SourceCard(vm, it) } }
+    }
+}
+
+/** Several addresses at once: a list pasted from the clipboard or into the box. */
+@Composable
+private fun ImportSourcesCard(vm: AppViewModel) {
+    val context = LocalContext.current
+    var text by remember { mutableStateOf("") }
+    var editing by remember { mutableStateOf(false) }
+    val requester = remember { FocusRequester() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    val shape = RoundedCornerShape(10.dp)
+    BackHandler(enabled = editing) { editing = false; keyboard?.hide() }
+    LaunchedEffect(editing) { if (editing) { runCatching { requester.requestFocus() }; keyboard?.show() } }
+    Card {
+        Text("Add several at once", style = T.h3)
+        Text(
+            "Paste a list of site addresses (one per line, or separated by spaces or commas). Each one with a reader is set up; the others are named.",
+            style = T.body2,
+        )
+        Spacer(Modifier.height(10.dp))
+        Box(
+            Modifier.fillMaxWidth().heightIn(min = 72.dp).focusRequester(requester)
+                .then(if (!editing) Modifier.pressable(shape = shape) { editing = true } else Modifier)
+                .background(C.bg, shape).padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            if (editing) {
+                BasicTextField(
+                    value = text, onValueChange = { text = it },
+                    textStyle = TextStyle(color = C.text, fontSize = 14.sp),
+                    cursorBrush = SolidColor(C.accent),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Default, autoCorrectEnabled = false),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            } else {
+                Text(text.ifEmpty { "https://example.com\nanother-site.net" }, color = if (text.isEmpty()) C.text3 else C.text, fontSize = 14.sp, maxLines = 6, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Btn("Paste from clipboard", {
+                val clip = runCatching {
+                    val cm = context.getSystemService(android.content.ClipboardManager::class.java)
+                    cm?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+                }.getOrNull()
+                if (clip.isNullOrBlank()) vm.messages.tryEmit("The clipboard has no text") else { text = clip; editing = false; vm.importSources(clip) }
+            }, kind = ButtonKind.Primary)
+            Btn("Add these", { editing = false; keyboard?.hide(); vm.importSources(text) }, enabled = text.isNotBlank())
+        }
     }
 }
 
